@@ -294,20 +294,29 @@ def satisfy_staleness(partition_list: Optional[List[str]], current_rollout_id: i
     """Check if the current rollout remains within the allowed staleness.
 
     Args:
-        partition_list: list of partition ids as strings like 'train_123' or None.
+        partition_list: list of partition ids, including rollout ids like 'train_123', or None.
         current_rollout_id: current rollout index.
         max_staleness: maximum allowed staleness.
 
     Returns:
-        True if within staleness bounds (or partition_list is empty/None), False otherwise.
+        True if within staleness bounds (or no train partition exists), False otherwise.
     """
     if not partition_list:  # for None or []
         return True
 
-    def split_partition(partition: str) -> int:
-        return int(partition.split("_")[-1])
+    def split_partition(partition: str) -> Optional[int]:
+        prefix, _, rollout_id = partition.rpartition("_")
+        if prefix != "train" or not rollout_id.isdigit():
+            return None
+        return int(rollout_id)
 
-    return current_rollout_id + 1 - min(list(map(split_partition, partition_list))) <= max_staleness
+    train_partition_ids = [
+        rollout_id for partition in partition_list if (rollout_id := split_partition(partition)) is not None
+    ]
+    if not train_partition_ids:
+        return True
+
+    return current_rollout_id + 1 - min(train_partition_ids) <= max_staleness
 
 
 @serve.deployment
