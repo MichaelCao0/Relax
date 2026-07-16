@@ -21,6 +21,7 @@ controller.training_loop()
 Service 类封装了每个 RL 组件的 Ray Serve 部署。
 
 ```python
+from relax.components.actor import Actor
 from relax.core.service import Service
 
 service = Service(cls=Actor, role="actor", healthy=health_handle, config=config, num_gpus=2)
@@ -92,16 +93,19 @@ sample = Sample(
 )
 ```
 
-### Episode（回合）
+### Batch 类型别名
 
 ```python
-from relax.utils.types import Episode
+from relax.utils.types import RolloutBatch, SFTBatch
 
-episode = Episode(
-    samples=[sample1, sample2, sample3],
-    total_reward=2.5,
-    length=3
-)
+rollout_batch: RolloutBatch = {
+    "tokens": [],
+    "rewards": [],
+}
+sft_batch: SFTBatch = {
+    "input_ids": [],
+    "loss_masks": [],
+}
 ```
 
 ## 配置
@@ -122,14 +126,14 @@ args = parse_args()
 
 | 模块                      | 描述           | 文档                                        |
 | ------------------------- | -------------- | ------------------------------------------- |
-| `relax.core`                           | 实验协调       | [Controller API](./controller.md)           |
+| `relax.core`                           | 实验协调       | [架构指南](/zh/guide/architecture)          |
 | `relax.components.actor`               | 策略模型训练   | [Actor API](./actor.md)                     |
 | `relax.components.rollout`             | 样本生成       | [Rollout API](./rollout.md)                 |
 | `relax.components.genrm`              | 生成式奖励模型 | [GenRM API](./genrm.md)                     |
 | `relax.components.actor_fwd`          | log-prob 计算  | [ActorFwd API](./actor-fwd.md)              |
-| `relax.distributed.checkpoint_service` | 检查点管理     | [Checkpoint API](./checkpoint.md)           |
-| `relax.utils.metrics`                 | 指标收集       | [Metrics API](./metrics.md)                 |
-| `relax.utils`                          | 工具函数       | [Utils API](./utils.md)                     |
+| `relax.distributed.checkpoint_service` | 检查点管理     | [分布式 Checkpoint 指南](/zh/guide/distributed-checkpoint) |
+| `relax.utils.metrics`                 | 指标收集       | [Metrics Service 指南](/zh/guide/metrics-service-detailed) |
+| `relax.utils`                          | 工具函数       | [配置指南](/zh/guide/configuration)         |
 
 ## 类型提示
 
@@ -137,32 +141,29 @@ Relax 在整个代码库中使用类型提示：
 
 ```python
 from typing import Dict, List, Optional
-from relax.components import Actor
+from relax.components.actor import Actor
+from relax.utils.types import Sample
 
 def train_actor(
     actor: Actor,
-    episodes: List[Episode],
+    samples: List[Sample],
     learning_rate: float = 1e-5
 ) -> Dict[str, float]:
-    """在 episodes 上训练 actor。"""
+    """在 rollout samples 上训练 actor。"""
     ...
 ```
 
 ## 错误处理
 
-常见异常：
+Relax 服务通常会将运行时失败上报到健康系统，本地输入非法时使用标准 Python 异常：
 
 ```python
-from relax.exceptions import (
-    ConfigurationError,
-    ServiceDeploymentError,
-    CheckpointError
-)
+from relax.utils.health_system import HealthManager
 
 try:
-    controller.deploy_services()
-except ServiceDeploymentError as e:
-    logger.error(f"部署服务失败: {e}")
+    health_manager = HealthManager(check_interval=1.0)
+except ValueError as e:
+    logger.error(f"HealthManager 配置无效: {e}")
 ```
 
 ## 下一步
